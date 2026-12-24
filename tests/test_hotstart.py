@@ -201,6 +201,31 @@ def test_hotstart_SLOW():
     assert 0.5 < (ref_results['posterior']['stdev'][0] / rec_results2['posterior']['stdev'][0]) < 1.5, (ref_results['posterior'], rec_results2['posterior'])
     assert 0.5 < (ref_results['posterior']['stdev'][1] / rec_results2['posterior']['stdev'][1]) < 1.5, (ref_results['posterior'], rec_results2['posterior'])
 
+def test_reuse_samples_equally_weighted():
+    rng = np.random.RandomState(1)
+    points = rng.normal(0.5, 0.1, size=(10000, 2))
+
+    def loglike(x):
+        return -0.5 * (((x - 0.5) / 0.1)**2).sum()
+
+    def shifted_loglike(x):
+        return -0.5 * (((x - 0.55) / 0.1)**2).sum()
+
+    logl = np.array([loglike(p) for p in points])
+    # same likelihood: posterior and evidence should not change
+    results = reuse_samples(["a", "b"], loglike, points=points, logl=logl, logz=-3.0)
+    assert np.allclose(results["posterior"]["mean"], points.mean(axis=0)), results["posterior"]
+    assert np.allclose(results["posterior"]["stdev"], points.std(axis=0)), results["posterior"]
+    assert np.isclose(results["logz"], -3.0), results["logz"]
+    assert np.isclose(results["ess"], len(points)), results["ess"]
+
+    # shifted likelihood with the same normalisation
+    results = reuse_samples(["a", "b"], shifted_loglike, points=points, logl=logl, logz=-3.0)
+    assert np.allclose(results["posterior"]["mean"], 0.55, atol=0.01), results["posterior"]
+    assert np.allclose(results["posterior"]["stdev"], 0.1, atol=0.01), results["posterior"]
+    assert np.isclose(results["logz"], -3.0, atol=0.05), results["logz"]
+
+
 if __name__ == '__main__':
     test_hotstart_SLOW()
     test_contbox_hotstart()

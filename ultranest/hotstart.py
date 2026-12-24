@@ -513,13 +513,13 @@ def reuse_samples(
         loglike = vectorize(loglike)
 
     Npoints, ndim = points.shape
+    assert logl.shape == (Npoints,)
     if logw is None:
-        # assume equally distributed if no weights given
-        logw = np.zeros(Npoints) - np.log(Npoints)
+        # equally weighted posterior points: logw + logl is constant
+        logw = logz - np.log(Npoints) - logl
+    assert logw.shape == (Npoints,)
     logl_new = np.zeros(Npoints) - np.inf
     logw_new = np.zeros(Npoints) - np.inf
-    assert logl.shape == (Npoints,)
-    assert logw.shape == (Npoints,)
 
     # process points, highest weight first:
     indices = np.argsort(logl + logw)[::-1]
