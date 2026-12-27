@@ -2,7 +2,7 @@ import numpy as np
 import tempfile
 import os
 from ultranest.utils import vectorize, is_affine_transform, normalised_kendall_tau_distance, make_run_dir, verify_gradient
-from ultranest.utils import distributed_work_chunk_size
+from ultranest.utils import distributed_work_chunk_size, resample_equal
 from numpy.testing import assert_allclose
 import pytest
 
@@ -28,6 +28,35 @@ def test_vectorize():
     mycaller = FuncClass()
     vectorize(mycaller)
     vectorize(mycaller.foo)
+
+
+@pytest.mark.parametrize("n", [2000, 4096, 9000])
+def test_resample_equal_uniform_float16(n):
+    samples = np.arange(n)
+    weights = np.full(len(samples), 1.0 / len(samples), dtype=np.float16)
+    result = resample_equal(samples, weights, np.random.RandomState(0))
+    np.testing.assert_array_equal(np.sort(result), samples)
+
+
+def test_resample_equal_small_float32_weights():
+    # Together the small weights occupy almost one sampling interval.
+    weights = np.full(8192, 2.0**-26, dtype=np.float32)
+    weights[:16] = (1.0 - weights[16:].sum()) / 16
+    samples = np.arange(len(weights))
+    result = resample_equal(samples, weights, np.random.RandomState(0))
+    assert np.count_nonzero(result >= 16) == 1
+
+
+def test_resample_equal_offset_near_one():
+    class HighOffset(np.random.RandomState):
+        def random(self):
+            return np.nextafter(1.0, 0.0)
+
+    # Adding this offset to the final bin index rounds up to N.
+    samples = np.arange(4)
+    weights = np.array([0.5, 0.0, 0.5, 0.0])
+    result = resample_equal(samples, weights, HighOffset(0))
+    np.testing.assert_array_equal(np.sort(result), [0, 0, 2, 2])
 
 
 def test_is_affine_transform():
