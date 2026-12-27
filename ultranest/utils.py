@@ -200,9 +200,16 @@ def resample_equal(samples, weights, rstate=None):
 
     # make N subdivisions, and choose positions with a consistent random offset
     positions = (rstate.random() + np.arange(N)) / N
+    if positions[-1] == 1.0:
+        # An offset just below one can round up at bin boundaries.
+        positions = np.nextafter(positions, 0.0)
 
     idx = np.zeros(N, dtype=np.int_)
-    cumulative_sum = np.cumsum(weights)
+    # Low-precision sums can lose small weights. Normalize the CDF
+    # so that it spans all the sampling positions, including the last.
+    dtype = np.result_type(np.asarray(weights), np.float64)
+    cumulative_sum = np.cumsum(weights, dtype=dtype)
+    cumulative_sum /= cumulative_sum[-1]
     i, j = 0, 0
     while i < N:
         if positions[i] < cumulative_sum[j]:
