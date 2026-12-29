@@ -1478,7 +1478,7 @@ class RobustEllipsoidRegion(MLFriends):
         ndim = len(self.ellipsoid_cov)
         sign, logvol = np.linalg.slogdet(self.ellipsoid_cov)
         if sign > 0:
-            return logvol + ndim * np.log(self.enlarge)
+            return 0.5 * (logvol + ndim * np.log(self.enlarge))
         else:
             return -1e300
 

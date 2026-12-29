@@ -243,6 +243,21 @@ def test_simple_region_enlargement():
     assert ndim + 2 < region.enlarge < 2 * (ndim + 2), region.enlarge
 
 
+def test_robust_ellipsoid_estimate_volume():
+    ndim, N = 3, 1000
+    rng = np.random.RandomState(1)
+    points = rng.normal(size=(N, ndim))
+    points *= (0.3 * rng.uniform(size=N)**(1. / ndim) / np.linalg.norm(points, axis=1)).reshape((-1, 1))
+    points += 0.5
+    transformLayer = ScalingLayer()
+    transformLayer.optimize(points, points)
+    region = SimpleRegion(points, transformLayer)
+    region.maxradiussq, region.enlarge = region.compute_enlargement(nbootstraps=30, rng=rng)
+    region.create_ellipsoid()
+    logvol = np.log(4 * np.pi / 3) + region.estimate_volume()
+    assert np.log(4 * np.pi / 3 * 0.3**3) < logvol < np.log(4 * np.pi / 3 * 0.45**3), logvol
+
+
 if __name__ == '__main__':
     #test_region_sampling_scaling(plot=True)
     #test_region_sampling_affine(plot=True)
