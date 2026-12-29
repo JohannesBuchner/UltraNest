@@ -583,6 +583,27 @@ def test_region_random_direction_follows_covariance():
         assert np.corrcoef(directions.T)[0,1] > 0.97, np.corrcoef(directions.T)
 
 
+def test_orthogonal_directions():
+    ndim = 4
+    np.random.seed(1)
+    region = make_region(ndim)
+    proposals = []
+
+    def generate_direction(ui, region, scale=1):
+        proposals.append(generate_differential_direction(ui, region, scale=scale))
+        return proposals[-1]
+
+    generator = OrthogonalDirectionGenerator(generate_direction)
+    v = np.array([generator(region.u[0], region) for _ in range(ndim)])
+    products = np.dot(v, v.T)
+    assert np.allclose(products, np.diag(np.diag(products))), products
+    assert np.allclose(v[0], proposals[0]), (v[0], proposals[0])
+    # linearly dependent proposals should not give null vectors
+    generator = OrthogonalDirectionGenerator(generate_cube_oriented_direction)
+    for _ in range(20 * ndim):
+        assert np.linalg.norm(generator(region.u[0], region)) > 0
+
+
 if __name__ == '__main__':
     #test_stepsampler_cubemh(plot=True)
     #test_stepsampler_regionmh(plot=False)

@@ -1573,8 +1573,16 @@ class OrthogonalDirectionGenerator:
             proposed_directions = np.empty((ndim, ndim))
             for i in range(ndim):
                 proposed_directions[i] = self.generate_direction(ui, region, scale=scale)
-            q, r = np.linalg.qr(proposed_directions)
-            self.directions = np.dot(q, np.diag(np.diag(r)))
+            # orthogonalize the rows, keeping the length of the
+            # component orthogonal to the previous directions
+            q, r = np.linalg.qr(proposed_directions.T)
+            directions = (q * np.diag(r)).T
+            # proposals which are linearly dependent on previous ones have no
+            # orthogonal component; use them as they are
+            lengths = np.abs(np.diag(r))
+            dependent = lengths <= 1e-10 * np.linalg.norm(proposed_directions, axis=1)
+            directions[dependent] = proposed_directions[dependent]
+            self.directions = directions
             self.axis_index = 0
 
         v = self.directions[self.axis_index]
