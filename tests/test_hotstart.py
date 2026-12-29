@@ -201,6 +201,29 @@ def test_hotstart_SLOW():
     assert 0.5 < (ref_results['posterior']['stdev'][0] / rec_results2['posterior']['stdev'][0]) < 1.5, (ref_results['posterior'], rec_results2['posterior'])
     assert 0.5 < (ref_results['posterior']['stdev'][1] / rec_results2['posterior']['stdev'][1]) < 1.5, (ref_results['posterior'], rec_results2['posterior'])
 
+
+def test_auxiliary_problems_preserve_evidence():
+    from ultranest.hotstart import get_auxiliary_problem, get_extended_auxiliary_independent_problem
+    stdev = np.array([0.01, 0.05])
+    cov = np.array([[1, 0.9], [0.9, 1]]) * stdev.reshape((1, -1)) * stdev.reshape((-1, 1))
+    # second case: auxiliary distribution is truncated by the unit cube
+    for ctr, scale in ([0.5, 0.5], 1), ([0.05, 0.5], 4):
+        ctr = np.array(ctr)
+        rv = scipy.stats.multivariate_normal(ctr, cov)
+        invcov = np.linalg.inv(cov)
+        u = np.random.RandomState(1).uniform(size=(20000, 2))
+
+        aux_loglike, aux_aftertransform = get_auxiliary_problem(rv.logpdf, lambda x: x, ctr, invcov, 2 * scale)
+        logl1 = np.array([aux_loglike(ui) for ui in u])
+        aux_loglike, aux_transform = get_extended_auxiliary_problem(rv.logpdf, lambda x: x, ctr, invcov, 2 * scale)
+        logl2 = np.array([aux_loglike(aux_transform(ui)) for ui in u])
+        aux_loglike, aux_transform = get_extended_auxiliary_independent_problem(rv.logpdf, lambda x: x, ctr, stdev * scale)
+        logl3 = np.array([aux_loglike(aux_transform(ui)) for ui in u])
+        for logl in logl1, logl2, logl3:
+            assert np.allclose(np.log(np.exp(logl).mean()), 0, atol=0.1), (ctr, np.log(np.exp(logl).mean()))
+        assert np.allclose(logl1, logl2)
+
+
 if __name__ == '__main__':
     test_hotstart_SLOW()
     test_contbox_hotstart()
