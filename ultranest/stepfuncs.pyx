@@ -471,7 +471,8 @@ def generate_region_random_direction(ui, region, scale=1):
     # choose axis in transformed space:
     v1 = np.random.normal(size=(nsamples, ndim))
     v1 *= scale / np.linalg.norm(v1, axis=1).reshape((nsamples, 1))
-    v = np.einsum('ij,kj->ki', region.transformLayer.axes, v1)
+    # the rows of axes are the principal axes in u-space
+    v = np.dot(v1, region.transformLayer.axes)
     return v
 
 def generate_differential_direction(ui, region, scale=1):

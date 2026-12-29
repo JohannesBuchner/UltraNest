@@ -566,6 +566,23 @@ def test_island_point_selector():
     assert leaked
 
 
+def test_region_random_direction_follows_covariance():
+    from ultranest.stepfuncs import generate_region_random_direction as generate_region_random_direction_vectorized
+    np.random.seed(1)
+    cov = np.array([[1, 0.99], [0.99, 1]]) * 0.05**2
+    us = np.random.multivariate_normal([0.5, 0.5], cov, size=1000)
+    layer = AffineLayer()
+    layer.optimize(us, us)
+    region = MLFriends(us, layer)
+    ui = us[0]
+    v = np.array([generate_region_random_direction(ui, region, scale=2) for _ in range(1000)])
+    v_vectorized = generate_region_random_direction_vectorized(us, region, scale=2)
+    for directions in v, v_vectorized:
+        # documented: length of direction vector is given in t-space
+        assert np.allclose(np.linalg.norm(np.dot(directions, layer.T), axis=1), 2)
+        assert np.corrcoef(directions.T)[0,1] > 0.97, np.corrcoef(directions.T)
+
+
 if __name__ == '__main__':
     #test_stepsampler_cubemh(plot=True)
     #test_stepsampler_regionmh(plot=False)

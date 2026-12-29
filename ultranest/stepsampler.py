@@ -232,7 +232,8 @@ def generate_region_random_direction(ui, region, scale=1):
     # choose axis in transformed space:
     v1 = np.random.normal(0, 1, size=len(ui))
     v1 *= scale / np.linalg.norm(v1)
-    v = np.dot(region.transformLayer.axes, v1)
+    # the rows of axes are the principal axes in u-space
+    v = np.dot(v1, region.transformLayer.axes)
     return v
 
 
