@@ -12,7 +12,7 @@ Based on ideas from Petrosyan & Handley (2022, https://arxiv.org/abs/2212.01760)
 
 import numpy as np
 
-from .utils import resample_equal, vectorize
+from .utils import information_gain_bits, resample_equal, vectorize
 
 
 def get_auxiliary_problem(loglike, transform, ctr, invcov, enlargement_factor, df=1):
@@ -73,11 +73,13 @@ def get_auxiliary_problem(loglike, transform, ctr, invcov, enlargement_factor, d
 
     l, v = np.linalg.eigh(invcov)
     rotation_matrix = np.dot(v, enlargement_factor * np.diag(1. / np.sqrt(l)))
+    # volume factor of the stretching, needed to preserve the evidence
+    log_volume_factor = np.linalg.slogdet(rotation_matrix)[1]
 
     rv_auxiliary1d = scipy.stats.t(df)
 
     def aux_rotator(coords):
-        return ctr + np.dot(coords, rotation_matrix)
+        return ctr + np.dot(rotation_matrix, coords)
 
     def aux_loglikelihood(u):
         # get uniform gauss/t distributed values:
@@ -89,7 +91,7 @@ def get_auxiliary_problem(loglike, transform, ctr, invcov, enlargement_factor, d
             return -1e300
         # undo the effect of the auxiliary distribution
         loglike_total = rv_auxiliary1d.logpdf(coords).sum()
-        return loglike(transform(x)) - loglike_total
+        return loglike(transform(x)) - loglike_total + log_volume_factor
 
     def aux_aftertransform(u):
         return transform(aux_rotator(rv_auxiliary1d.ppf(u)))
@@ -150,6 +152,8 @@ def get_extended_auxiliary_problem(loglike, transform, ctr, invcov, enlargement_
 
     l, v = np.linalg.eigh(invcov)
     rotation_matrix = np.dot(v, enlargement_factor * np.diag(1. / np.sqrt(l)))
+    # volume factor of the stretching, needed to preserve the evidence
+    log_volume_factor = np.linalg.slogdet(rotation_matrix)[1]
 
     rv_auxiliary1d = scipy.stats.t(df)
     weight_ref = rv_auxiliary1d.logpdf(0) * ndim
@@ -172,7 +176,7 @@ def get_extended_auxiliary_problem(loglike, transform, ctr, invcov, enlargement_
         x_actual = x[:-1]
         weight = x[-1]
         if -1e100 < weight < 1e100:
-            return loglike(x_actual) + weight - weight_ref
+            return loglike(x_actual) + weight - weight_ref + log_volume_factor
         else:
             return -1e300
 
@@ -236,6 +240,8 @@ def get_extended_auxiliary_independent_problem(loglike, transform, ctr, err, df=
     aux_hi = rv_aux.cdf(1)
     aux_w = aux_hi - aux_lo
     weight_ref = rv_aux.logpdf(ctr).sum()
+    # volume factor from the truncation to the unit cube
+    log_volume_factor = np.log(aux_w).sum()
 
     def aux_transform(u):
         # get uniform gauss/t distributed values:
@@ -247,7 +253,7 @@ def get_extended_auxiliary_independent_problem(loglike, transform, ctr, err, df=
         x_actual = x[:-1]
         weight = x[-1]
         if -1e100 < weight < 1e100:
-            return loglike(x_actual) + weight - weight_ref
+            return loglike(x_actual) + weight - weight_ref + log_volume_factor
         else:
             return -1e300
 
@@ -545,10 +551,6 @@ def reuse_samples(
     logzerr_new_total = (logzerr_new**2 + logzerr**2)**0.5
 
     samples = resample_equal(points, w)
-    information_gain_bits = []
-    for i in range(ndim):
-        H, _ = np.histogram(points[:,i], weights=w, density=True, bins=np.linspace(0, 1, 40))
-        information_gain_bits.append(float((np.log2(1 / ((H + 0.001) * 40)) / 40).sum()))
 
     j = logl_new.argmax()
     return dict(
@@ -562,7 +564,8 @@ def reuse_samples(
             median=np.percentile(samples, 50, axis=0).tolist(),
             errlo=np.percentile(samples, 15.8655, axis=0).tolist(),
             errup=np.percentile(samples, 84.1345, axis=0).tolist(),
-            information_gain_bits=information_gain_bits,
+            # only defined relative to the prior, i.e., in u-space
+            information_gain_bits=information_gain_bits(upoints, w) if upoints is not None else [np.nan] * ndim,
         ),
         weighted_samples=dict(
             upoints=upoints, points=points, weights=w, logw=logw,

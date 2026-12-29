@@ -215,6 +215,34 @@ def resample_equal(samples, weights, rstate=None):
     return samples[idx]
 
 
+def information_gain_bits(upoints, weights, nbins=39):
+    """Compute the information gain from the prior to the posterior for each parameter.
+
+    This is the Kullback-Leibler divergence of the marginal posterior from the
+    (uniform) prior in unit cube space, estimated with a histogram.
+
+    Parameters
+    ----------
+    upoints: array
+        Samples in unit cube space. Shape is (N, ndim).
+    weights: array
+        Weight of each sample. Shape is (N,).
+    nbins: int
+        Number of histogram bins. The largest possible value is `log2(nbins)`.
+
+    Returns
+    -------
+    information_gain: list
+        information gain in bits, for each parameter (0 if the posterior is the prior).
+    """
+    information_gain = []
+    for i in range(upoints.shape[1]):
+        H, _ = np.histogram(upoints[:,i], weights=weights, bins=np.linspace(0, 1, nbins + 1))
+        p = H[H > 0] / H.sum()
+        information_gain.append(float((p * np.log2(p * nbins)).sum()))
+    return information_gain
+
+
 def listify(*args):
     """
     Concatenate args, which are (made to be) lists.

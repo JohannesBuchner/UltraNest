@@ -1,7 +1,7 @@
 import numpy as np
 import os
 import matplotlib.pyplot as plt
-from ultranest.mlfriends import ScalingLayer, AffineLayer, MLFriends
+from ultranest.mlfriends import LocalAffineLayer, ScalingLayer, AffineLayer, MLFriends
 from ultranest.mlfriends import RobustEllipsoidRegion, SimpleRegion, WrappingEllipsoid
 from numpy.testing import assert_allclose
 
@@ -190,6 +190,88 @@ def test_ellipsoids():
         assert inside.shape == (len(tpoints),), (inside.shape, tpoints.shape)
         assert inside.all()
     
+
+def test_local_layer_ignores_cluster_separation():
+    np.random.seed(1)
+    points = 0.5 + np.random.uniform(-3**0.5, 3**0.5, size=(400, 2)) * [0.002, 0.02]
+    points[::2,0] += 0.1
+    points[1::2,0] -= 0.1
+    region = None
+    layer = LocalAffineLayer()
+    layer.optimize(points, points)
+    for _ in range(5):
+        region = MLFriends(points, layer)
+        maxradiussq, _ = region.compute_enlargement(nbootstraps=30)
+        layer = layer.create_new(points, maxradiussq)
+    assert layer.nclusters == 2
+    stdev = (np.diag(layer.cov) / (2 + 2))**0.5
+    assert np.allclose(stdev, [0.002, 0.02], rtol=0.2), stdev
+
+
+def test_wrapped_sampling_is_uniform():
+    np.random.seed(3)
+    points = np.random.uniform(size=(100, 2))
+    points[:,1] = 0.5 + 0.01 * (points[:,1] - 0.5)
+    transformLayer = AffineLayer(wrapped_dims=[0])
+    transformLayer.optimize(points, points)
+    region = MLFriends(points, transformLayer)
+    region.maxradiussq, region.enlarge = region.compute_enlargement(nbootstraps=30)
+    region.enlarge *= 100
+    region.create_ellipsoid()
+    cut = transformLayer.wrap_cuts[0]
+    for method in region.sample_from_transformed_boundingbox, region.sample_from_points:
+        samples = method(400000)
+        distance = np.abs((samples[:,0] - cut + 0.5) % 1 - 0.5)
+        density_ratio = ((distance < 0.03).mean() / 0.06) / ((distance > 0.2).mean() / 0.6)
+        assert 0.8 < density_ratio < 1.2, (method, density_ratio)
+
+
+def test_simple_region_enlargement():
+    # uniformly distributed points in a ball
+    ndim, N = 3, 1000
+    rng = np.random.RandomState(1)
+    points = rng.normal(size=(N, ndim))
+    points *= (0.3 * rng.uniform(size=N)**(1. / ndim) / np.linalg.norm(points, axis=1)).reshape((-1, 1))
+    points += 0.5
+    transformLayer = ScalingLayer()
+    transformLayer.optimize(points, points)
+    region = SimpleRegion(points, transformLayer)
+    region.maxradiussq, region.enlarge = region.compute_enlargement(nbootstraps=30, rng=rng)
+    region.create_ellipsoid()
+    assert region.inside(points).all()
+    # variance of ball is r^2 / (d + 2), so the squared enlargement should be d + 2
+    assert ndim + 2 < region.enlarge < 2 * (ndim + 2), region.enlarge
+
+
+def test_robust_ellipsoid_estimate_volume():
+    ndim, N = 3, 1000
+    rng = np.random.RandomState(1)
+    points = rng.normal(size=(N, ndim))
+    points *= (0.3 * rng.uniform(size=N)**(1. / ndim) / np.linalg.norm(points, axis=1)).reshape((-1, 1))
+    points += 0.5
+    transformLayer = ScalingLayer()
+    transformLayer.optimize(points, points)
+    region = SimpleRegion(points, transformLayer)
+    region.maxradiussq, region.enlarge = region.compute_enlargement(nbootstraps=30, rng=rng)
+    region.create_ellipsoid()
+    logvol = np.log(4 * np.pi / 3) + region.estimate_volume()
+    assert np.log(4 * np.pi / 3 * 0.3**3) < logvol < np.log(4 * np.pi / 3 * 0.45**3), logvol
+
+
+def test_compute_maxradiussq_double_precision():
+    rng_pts = np.random.RandomState(1)
+    points = rng_pts.uniform(0.2, 0.8, size=(50, 2))
+    transformLayer = ScalingLayer()
+    transformLayer.optimize(points, points)
+    region = MLFriends(points, transformLayer)
+    maxd, _ = region.compute_enlargement(nbootstraps=1, rng=np.random.RandomState(0))
+    idx = np.random.RandomState(0).randint(len(points), size=len(points))
+    selected = np.zeros(len(points), dtype=bool)
+    selected[idx] = True
+    diff = region.unormed[selected, None, :] - region.unormed[None, ~selected, :]
+    expected_maxd = (diff**2).sum(axis=2).min(axis=0).max()
+    assert np.isclose(maxd, expected_maxd, rtol=1e-12, atol=0), (maxd, expected_maxd)
+
 
 if __name__ == '__main__':
     #test_region_sampling_scaling(plot=True)
