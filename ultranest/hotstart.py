@@ -12,7 +12,7 @@ Based on ideas from Petrosyan & Handley (2022, https://arxiv.org/abs/2212.01760)
 
 import numpy as np
 
-from .utils import resample_equal, vectorize
+from .utils import information_gain_bits, resample_equal, vectorize
 
 
 def get_auxiliary_problem(loglike, transform, ctr, invcov, enlargement_factor, df=1):
@@ -545,10 +545,6 @@ def reuse_samples(
     logzerr_new_total = (logzerr_new**2 + logzerr**2)**0.5
 
     samples = resample_equal(points, w)
-    information_gain_bits = []
-    for i in range(ndim):
-        H, _ = np.histogram(points[:,i], weights=w, density=True, bins=np.linspace(0, 1, 40))
-        information_gain_bits.append(float((np.log2(1 / ((H + 0.001) * 40)) / 40).sum()))
 
     j = logl_new.argmax()
     return dict(
@@ -562,7 +558,8 @@ def reuse_samples(
             median=np.percentile(samples, 50, axis=0).tolist(),
             errlo=np.percentile(samples, 15.8655, axis=0).tolist(),
             errup=np.percentile(samples, 84.1345, axis=0).tolist(),
-            information_gain_bits=information_gain_bits,
+            # only defined relative to the prior, i.e., in u-space
+            information_gain_bits=information_gain_bits(upoints, w) if upoints is not None else [np.nan] * ndim,
         ),
         weighted_samples=dict(
             upoints=upoints, points=points, weights=w, logw=logw,

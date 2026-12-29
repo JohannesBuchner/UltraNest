@@ -118,3 +118,13 @@ def test_distributed_work_chunk_size(mpi_size, num_live_points_missing):
     todo = [distributed_work_chunk_size(num_live_points_missing, rank, mpi_size) for rank in processes]
     assert sum(todo) == num_live_points_missing
     assert max(todo) - min(todo) in {0, 1}
+
+
+def test_information_gain_bits():
+    from ultranest.utils import information_gain_bits
+    rng = np.random.RandomState(1)
+    N = 100000
+    points = np.transpose([rng.uniform(size=N), rng.uniform(0, 0.5, size=N), rng.normal(0.5, 0.05, size=N)])
+    weights = np.ones(N) / N
+    expected = [0, 1, -0.5 * np.log2(2 * np.pi * np.e * 0.05**2)]
+    assert np.allclose(information_gain_bits(points, weights), expected, atol=0.05)
