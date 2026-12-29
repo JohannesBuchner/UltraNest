@@ -822,6 +822,212 @@ def test_comm_none_default():
     assert sampler.mpi_rank >= 0
 
 
+def _gauss_loglike(center):
+    def loglike(x):
+        return -0.5 * (((x - center) / 0.1)**2).sum(axis=1)
+    return loglike
+
+
+def test_nestedsampler_overwrite():
+    folder = tempfile.mkdtemp()
+    try:
+        np.random.seed(1)
+        for center in 0.3, 0.7:
+            sampler = NestedSampler(
+                ['a', 'b'], _gauss_loglike(center), transform=lambda u: u * 1.0,
+                vectorized=True, log_dir=folder, resume='overwrite', num_live_points=100)
+            assert sampler.pointstore.stack_empty
+            r = sampler.run()
+            sampler.pointstore.close()
+            assert_allclose(r['samples'].mean(axis=0), center, atol=0.05)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def test_nestedsampler_mpi_initial_points():
+    import threading
+
+    class ThreadComm:
+        """Minimal communicator connecting threads."""
+
+        def __init__(self, size):
+            self.size, self.data = size, [None] * size
+            self.barrier, self.local = threading.Barrier(size, timeout=60), threading.local()
+
+        def Get_size(self):
+            return self.size
+
+        def Get_rank(self):
+            return self.local.rank
+
+        def _exchange(self, value):
+            self.data[self.local.rank] = value
+            self.barrier.wait()
+            result = list(self.data)
+            self.barrier.wait()
+            return result
+
+        def bcast(self, value, root=0):
+            return self._exchange(value)[root]
+
+        def gather(self, value, root=0):
+            result = self._exchange(value)
+            return result if self.local.rank == root else None
+
+        def scatter(self, value, root=0):
+            return self._exchange(value)[root][self.local.rank]
+
+    comm = ThreadComm(3)
+    results = {}
+    folder = tempfile.mkdtemp()
+
+    def work(rank):
+        comm.local.rank = rank
+        sampler = NestedSampler(
+            ['a', 'b'], _gauss_loglike(0.5), transform=lambda u: np.asarray(u) * 1.0,
+            vectorized=True, log_dir=folder, num_live_points=50, comm=comm)
+        results[rank] = sampler.run(max_iters=10)
+
+    try:
+        threads = [threading.Thread(target=work, args=(rank,), daemon=True) for rank in range(3)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(120)
+        weighted = results[0]['weighted_samples']
+        assert_allclose(weighted['logl'], _gauss_loglike(0.5)(weighted['points']))
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def test_nestedsampler_transform_none():
+    folder = tempfile.mkdtemp()
+    try:
+        np.random.seed(1)
+        sampler = NestedSampler(
+            ['a', 'b'], lambda x: _gauss_loglike(0.5)(x.reshape((1, -1)))[0],
+            log_dir=folder, num_live_points=100)
+        r = sampler.run(max_iters=10)
+        sampler.pointstore.close()
+        weighted = r['weighted_samples']
+        assert_allclose(weighted['logl'], _gauss_loglike(0.5)(weighted['points']))
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def test_nestedsampler_without_log_dir():
+    np.random.seed(1)
+    loglike = lambda x: _gauss_loglike(0.5)(x.reshape((1, -1)))[0]
+    sampler = NestedSampler(['a', 'b'], loglike, log_dir=None, num_live_points=100)
+    r = sampler.run(max_iters=50)
+    weighted = r['weighted_samples']
+    assert_allclose(weighted['logl'], _gauss_loglike(0.5)(weighted['points']))
+    r = NestedSampler(['a', 'b'], loglike, log_dir=None, num_live_points=100).run()
+    assert abs(r['logz'] - np.log(2 * np.pi * 0.1**2)) < 5 * r['logzerr']
+
+
+@pytest.mark.parametrize("storage_backend", ['hdf5', 'tsv', 'csv'])
+def test_resume_loads_points(storage_backend):
+    folder = tempfile.mkdtemp()
+    try:
+        ncalls = []
+        for resume in 'overwrite', 'resume', 'overwrite':
+            calls = []
+
+            def loglike(x):
+                calls.append(len(x))
+                return -0.5 * (((x - 0.5) / 0.1)**2).sum(axis=1)
+
+            np.random.seed(1)
+            sampler = ReactiveNestedSampler(
+                ['a', 'b'], loglike, vectorized=True, log_dir=folder,
+                resume=resume, storage_backend=storage_backend)
+            assert sampler.pointstore.stack_empty == (resume == 'overwrite')
+            sampler.run(max_num_improvement_loops=0, min_ess=0, min_num_live_points=100, viz_callback=False)
+            sampler.pointstore.close()
+            ncalls.append(sum(calls))
+        assert ncalls[1] < ncalls[0] / 10, ncalls
+        assert ncalls[2] > ncalls[0] / 2, ncalls
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def test_run_compat_quiet():
+    from ultranest.solvecompat import pymultinest_solve_compat as solve
+    np.random.seed(1)
+    result = solve(
+        LogLikelihood=lambda x: -0.5 * (((x - 0.5) / 0.1)**2).sum(), Prior=lambda u: u,
+        n_dims=2, n_live_points=100, verbose=False)
+    assert abs(result['logZ'] - np.log(2 * np.pi * 0.1**2)) < 1
+
+
+def test_find_strategy_KL_interval():
+    niter, nbootstraps = 200, 10
+    rng = np.random.RandomState(1)
+    logl = np.linspace(-100, 0, niter)
+    # posterior mass and differences between bootstraps are near logl=-50
+    logw = np.tile(-0.5 * ((logl + 50) / 5.0)**2, (nbootstraps + 1, 1)).transpose()
+    logw[np.abs(logl + 50) < 8, 1:] += rng.normal(size=nbootstraps)
+
+    class MockIterator:
+        logweights = logw - logl.reshape((-1, 1))
+        all_logZ = np.log(np.exp(logw).sum(axis=0))
+        logZ, logZerr, logZerr_bs = all_logZ[0], 0.1, 0.1
+        istail = np.arange(niter) == niter - 1
+
+    sampler = ReactiveNestedSampler(['a'], lambda x: x[:,0], vectorized=True)
+    _, (Llo, Lhi), _ = sampler._find_strategy(logl, MockIterator(), dlogz=100., dKL=0.01, min_ess=0)
+    assert -75 < Llo < -50 < Lhi < -25, (Llo, Lhi)
+
+
+def test_resume_similar_without_transform():
+    folder = tempfile.mkdtemp()
+    np.random.seed(1)
+    try:
+        for center in 0.5, 0.501:
+            sampler = ReactiveNestedSampler(
+                ['a', 'b'], lambda x: -0.5 * (((x - center) / 0.1)**2).sum(axis=1),
+                vectorized=True, log_dir=folder, resume='resume-similar', warmstart_max_tau=0.5)
+            sampler.run(max_num_improvement_loops=0, min_ess=0, min_num_live_points=100, viz_callback=False)
+            sampler.pointstore.close()
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def test_tregion_cleared_without_logging():
+    np.random.seed(1)
+    sampler = ReactiveNestedSampler(
+        ['a', 'b'], _gauss_loglike(0.5), transform=lambda u: u**2, vectorized=True)
+    sampler.run(max_iters=150, show_status=False, viz_callback=False, max_num_improvement_loops=0, min_num_live_points=100)
+    u = sampler.region.u.copy()
+    # exactly collinear active_p triggers LinAlgError when building tregion
+    p = np.column_stack((np.arange(len(u), dtype=float), 2.0 * np.arange(len(u), dtype=float)))
+    for log_flag in True, False:
+        sampler.tregion = object()
+        sampler.log = log_flag
+        sampler.build_tregion = True
+        sampler._update_region(u, np.arange(len(u)), active_p=p, nbootstraps=30)
+        assert sampler.tregion is None
+
+
+def test_sampling_stuck_debug_filename():
+    folder = tempfile.mkdtemp()
+    try:
+        np.random.seed(1)
+        sampler = ReactiveNestedSampler(
+            ['a', 'b'], _gauss_loglike(0.5), vectorized=True, log_dir=folder, resume='overwrite')
+        sampler.run(show_status=False, viz_callback=False, max_iters=150, max_num_improvement_loops=0, min_num_live_points=100)
+        sampler.sampling_slow_warned = False
+        sampler.region.maxradiussq = 0.1
+        sampler._refill_samples(-5.0, 100000, 21)
+        sampler.pointstore.close()
+        extra_files = sorted(os.listdir(os.path.join(folder, 'extra')))
+        assert 'sampling-stuck-it21.csv' in extra_files, extra_files
+        assert 'sampling-stuck-it21.npz' in extra_files, extra_files
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 if __name__ == '__main__':
     #test_run_compat()
     #test_run_resume(dlogz=0.5)

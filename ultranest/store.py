@@ -113,21 +113,25 @@ class TextPointStore(FilePointStore):
     so that they can be reused in another run.
 
     The format is a tab separated text file.
-    Through the fmt and delimiter attributes the output can be altered.
+    The columns are separated by *delimiter*, both when loading and writing.
+    Through the fmt attribute the output can be altered.
     """
 
-    def __init__(self, filepath, ncols):
+    def __init__(self, filepath, ncols, delimiter='\t', mode='a'):
         """Load and append to storage at *filepath*.
 
         The file should contain *ncols* columns (Lmin, L, and others).
+        If *mode* is 'w', any existing file is overwritten instead.
         """
         self.ncols = int(ncols)
         self.nrows = 0
         self.stack_empty = True
+        self.fmt = '%.18e'
+        self.delimiter = delimiter
+        if mode == 'w' and os.path.exists(filepath):
+            os.remove(filepath)
         self._load(filepath)
         self.fileobj = open(filepath, 'ab')  # noqa: SIM115
-        self.fmt = '%.18e'
-        self.delimiter = '\t'
 
     def _load(self, filepath):
         """Load from data file *filepath*."""
@@ -136,11 +140,11 @@ class TextPointStore(FilePointStore):
             with contextlib.suppress(IOError), open(filepath) as f:
                 for line in f:
                     try:
-                        parts = [float(p) for p in line.split()]
+                        parts = [float(p) for p in line.split(self.delimiter)]
                         if len(parts) != self.ncols:
                             warnings.warn("skipping lines in '%s' with different number of columns" % (filepath), stacklevel=3)
                             continue
-                        stack.append(parts)
+                        stack.append(np.array(parts))
                     except ValueError:
                         warnings.warn("skipping unparsable line in '%s'" % (filepath), stacklevel=3)
 

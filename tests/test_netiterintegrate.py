@@ -415,6 +415,35 @@ def test_treedump():
 	os.remove("test_tree.hdf5")
 	
 
+def test_bootstrap_without_live_points():
+    # 20 roots, but only one of them has children (issue 79)
+    pointpile = PointPile(1, 1)
+
+    def make_node(logl):
+        return pointpile.make_node(logl, np.array([0.5]), np.array([0.5]))
+
+    roots = [make_node(i) for i in range(20)]
+    node = roots[-1]
+    for i in range(5):
+        node.children.append(make_node(20 + i))
+        node = node.children[0]
+    np.random.seed(1)
+    # some of the bootstrap instances do not contain the last root
+    with np.errstate(divide='raise', invalid='raise'):
+        for random in True, False:
+            main_iterator = MultiCounter(nroots=20, nbootstraps=30, random=random)
+            assert not main_iterator.rootids[:,-1].all()
+            explorer = BreadthFirstIterator(roots)
+            while True:
+                next_node = explorer.next_node()
+                if next_node is None:
+                    break
+                rootid, node, (_, active_rootids, active_values, _) = next_node
+                main_iterator.passing_node(rootid, node, active_rootids, active_values)
+                explorer.expand_children_of(rootid, node)
+            assert np.isfinite(main_iterator.all_logZ).all()
+
+
 if __name__ == '__main__':
 	for nlive in [100, 400, 2000]:
 		test_singleblock(nlive)

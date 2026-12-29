@@ -479,12 +479,13 @@ class NestedSampler:
         else:
             self.wrapped_axes = np.where(wrapped_params)[0]
 
-        assert resume or resume in ('overwrite', 'subfolder', 'resume'), "resume should be one of 'overwrite' 'subfolder' or 'resume'"
+        assert resume in (True, 'overwrite', 'subfolder', 'resume'), "resume should be one of 'overwrite' 'subfolder' or 'resume'"
         append_run_num = resume == 'subfolder'
-        resume = resume == 'resume' or resume
+        resume = resume in ('resume', True)
 
         if not vectorized:
-            transform = vectorize(transform)
+            if transform is not None:
+                transform = vectorize(transform)
             loglike = vectorize(loglike)
 
         if transform is None:
@@ -643,14 +644,14 @@ class NestedSampler:
             active_v = self.transform(active_u)
 
             if self.use_mpi:
+                # contiguous chunks, so that concatenating the gathered
+                # likelihoods restores the order of active_u and active_v
                 if self.mpi_rank == 0:
-                    chunks = [[] for _ in range(self.mpi_size)]
-                    for i, chunk in enumerate(active_v):
-                        chunks[i % self.mpi_size].append(chunk)
+                    chunks = np.array_split(active_v, self.mpi_size)
                 else:
                     chunks = None
                 data = self.comm.scatter(chunks, root=0)
-                active_logl = self.loglike(data)
+                active_logl = self.loglike(data) if len(data) > 0 else np.empty((0,))
                 recv_active_logl = self.comm.gather(active_logl, root=0)
                 recv_active_logl = self.comm.bcast(recv_active_logl, root=0)
                 active_logl = np.concatenate(recv_active_logl, axis=0)
@@ -764,14 +765,12 @@ class NestedSampler:
             while True:
                 if ib >= len(samples) and use_point_stack:
                     # root checks the point store
-                    next_point = np.zeros((1, 3 + self.x_dim + self.num_params))
+                    next_point = np.zeros((1, 3 + self.x_dim + self.num_params)) - np.inf
 
                     if self.log_to_disk:
                         _, stored_point = self.pointstore.pop(loglstar)
                         if stored_point is not None:
                             next_point[0,:] = stored_point
-                        else:
-                            next_point[0,:] = -np.inf
                         use_point_stack = not self.pointstore.stack_empty
 
                     if self.use_mpi:  # and informs everyone
@@ -795,7 +794,7 @@ class NestedSampler:
                     u = region.sample(nsamples=ndraw)
                     nu = u.shape[0]
                     if nu == 0:
-                        v = np.empty((0, self.x_dim))
+                        v = np.empty((0, self.num_params))
                         logl = np.empty((0,))
                     else:
                         v = self.transform(u)
@@ -1201,11 +1200,9 @@ class ReactiveNestedSampler:
             storage_filename = os.path.join(self.logs['results'], 'points.' + storage_backend)
             storage_num_cols = 3 + self.x_dim + self.num_params
             if storage_backend == 'tsv':
-                self.pointstore = TextPointStore(storage_filename, storage_num_cols)
-                self.pointstore.delimiter = '\n'
+                self.pointstore = TextPointStore(storage_filename, storage_num_cols, delimiter='\t', mode='a' if resume else 'w')
             elif storage_backend == 'csv':
-                self.pointstore = TextPointStore(storage_filename, storage_num_cols)
-                self.pointstore.delimiter = ','
+                self.pointstore = TextPointStore(storage_filename, storage_num_cols, delimiter=',', mode='a' if resume else 'w')
             elif storage_backend == 'hdf5':
                 self.pointstore = HDF5PointStore(storage_filename, storage_num_cols, mode='a' if resume else 'w')
             else:
@@ -1238,7 +1235,7 @@ class ReactiveNestedSampler:
                 if self.log:
                     self.logger.info('trying to salvage points from previous, different run ...')
                 resume_from_similar_file(
-                    log_dir, x_dim, loglike, transform,
+                    log_dir, x_dim, loglike, transform if transform is not None else (lambda x: x),
                     ndraw=ndraw_min if vectorized else 1,
                     max_tau=warmstart_max_tau, verbose=False)
                 self.pointstore = HDF5PointStore(
@@ -1701,7 +1698,7 @@ class ReactiveNestedSampler:
 
         Llo_KL = np.inf
         Lhi_KL = -np.inf
-        for pi, dKLi, logwi in zip(p.transpose(), dKLtot, other_logw):
+        for pi, dKLi, logwi in zip(p.transpose(), dKLtot, other_logw.transpose()):
             if dKLi > dKL:
                 ilo, ihi = _get_cumsum_range(pi, 1. / 400)
                 # ilo and ihi are most likely missing in this iterator
@@ -1824,7 +1821,7 @@ class ReactiveNestedSampler:
             warning_message2 = "To improve efficiency, modify the transformation so that the current live points%s are ellipsoidal, " + \
                 "or use a stepsampler, or set frac_remain to a lower number (e.g., 0.5) to terminate earlier."
             if self.log_to_disk:
-                debug_filename = os.path.join(self.logs['extra'], 'sampling-stuck-it%d')
+                debug_filename = os.path.join(self.logs['extra'], 'sampling-stuck-it%d' % nit)
                 np.savez(
                     debug_filename + '.npz',
                     u=self.region.u, unormed=self.region.unormed,
@@ -2164,11 +2161,11 @@ class ReactiveNestedSampler:
             except FloatingPointError:
                 if self.log:
                     self.logger.debug("not updating t-ellipsoid", exc_info=True)
-                    self.tregion = None
+                self.tregion = None
             except np.linalg.LinAlgError:
                 if self.log:
                     self.logger.debug("not updating t-ellipsoid", exc_info=True)
-                    self.tregion = None
+                self.tregion = None
 
         return updated
 

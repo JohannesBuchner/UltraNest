@@ -755,6 +755,10 @@ class MultiCounter:
         if nchildren >= 1:
             # one arc terminates, another is spawned
 
+            # bootstrap instances can have run out of live points already.
+            # Then they are not active here, so avoid computing invalid values
+            nlive = np.maximum(nlive, 1)
+
             # weight is the size of the slice off the volume
             if self.random:
                 randompoint = np.random.beta(1, nlive, size=self.ncounters)

@@ -57,8 +57,7 @@ def pymultinest_solve_compat(
     sampler = ReactiveNestedSampler(
         paramnames, LogLikelihood, transform=Prior,
         log_dir=outputfiles_basename, resume='resume' if resume else 'overwrite',
-        wrapped_params=wrapped_params, draw_multiple=False, vectorized=False,
-        **outputkwargs)
+        wrapped_params=wrapped_params, draw_multiple=False, vectorized=False)
 
     if speed == "safe":
         pass
@@ -68,7 +67,7 @@ def pymultinest_solve_compat(
             max_iters=max_iter if max_iter > 0 else None,
             min_num_live_points=n_live_points,
             min_ess=min_ess, frac_remain=frac_remain,
-            Lepsilon=Lepsilon, max_ncalls=40000)
+            Lepsilon=Lepsilon, max_ncalls=40000, **outputkwargs)
 
         sampler.stepsampler = SliceSampler(
             nsteps=1000,
@@ -87,7 +86,7 @@ def pymultinest_solve_compat(
                 max_iters=max_iter if max_iter > 0 else None,
                 min_num_live_points=n_live_points,
                 min_ess=min_ess, frac_remain=frac_remain,
-                Lepsilon=Lepsilon)
+                Lepsilon=Lepsilon, **outputkwargs)
 
     if verbose:
         sampler.print_results()
