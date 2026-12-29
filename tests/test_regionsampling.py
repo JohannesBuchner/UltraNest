@@ -226,6 +226,23 @@ def test_wrapped_sampling_is_uniform():
         assert 0.8 < density_ratio < 1.2, (method, density_ratio)
 
 
+def test_simple_region_enlargement():
+    # uniformly distributed points in a ball
+    ndim, N = 3, 1000
+    rng = np.random.RandomState(1)
+    points = rng.normal(size=(N, ndim))
+    points *= (0.3 * rng.uniform(size=N)**(1. / ndim) / np.linalg.norm(points, axis=1)).reshape((-1, 1))
+    points += 0.5
+    transformLayer = ScalingLayer()
+    transformLayer.optimize(points, points)
+    region = SimpleRegion(points, transformLayer)
+    region.maxradiussq, region.enlarge = region.compute_enlargement(nbootstraps=30, rng=rng)
+    region.create_ellipsoid()
+    assert region.inside(points).all()
+    # variance of ball is r^2 / (d + 2), so the squared enlargement should be d + 2
+    assert ndim + 2 < region.enlarge < 2 * (ndim + 2), region.enlarge
+
+
 if __name__ == '__main__':
     #test_region_sampling_scaling(plot=True)
     #test_region_sampling_affine(plot=True)

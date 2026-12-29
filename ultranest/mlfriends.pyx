@@ -1563,7 +1563,7 @@ class SimpleRegion(RobustEllipsoidRegion):
             ctr = np.mean(self.u[selected,:], axis=0)
             var = np.var(self.u[selected,:], axis=0)
             # compute expansion factor
-            f = np.sum((self.u[~selected,:] - ctr.reshape((1, -1)))**2 / var, axis=0).max()
+            f = np.sum((self.u[~selected,:] - ctr.reshape((1, -1)))**2 / var, axis=1).max()
             assert np.isfinite(f), (self.u, ctr, var, self.unormed, f)
             if not f > 0:
                 raise np.linalg.LinAlgError("Distances are not positive")
