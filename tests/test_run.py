@@ -822,6 +822,28 @@ def test_comm_none_default():
     assert sampler.mpi_rank >= 0
 
 
+def _gauss_loglike(center):
+    def loglike(x):
+        return -0.5 * (((x - center) / 0.1)**2).sum(axis=1)
+    return loglike
+
+
+def test_nestedsampler_overwrite():
+    folder = tempfile.mkdtemp()
+    try:
+        np.random.seed(1)
+        for center in 0.3, 0.7:
+            sampler = NestedSampler(
+                ['a', 'b'], _gauss_loglike(center), transform=lambda u: u * 1.0,
+                vectorized=True, log_dir=folder, resume='overwrite', num_live_points=100)
+            assert sampler.pointstore.stack_empty
+            r = sampler.run()
+            sampler.pointstore.close()
+            assert_allclose(r['samples'].mean(axis=0), center, atol=0.05)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 if __name__ == '__main__':
     #test_run_compat()
     #test_run_resume(dlogz=0.5)

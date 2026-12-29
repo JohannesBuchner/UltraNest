@@ -479,9 +479,9 @@ class NestedSampler:
         else:
             self.wrapped_axes = np.where(wrapped_params)[0]
 
-        assert resume or resume in ('overwrite', 'subfolder', 'resume'), "resume should be one of 'overwrite' 'subfolder' or 'resume'"
+        assert resume in (True, 'overwrite', 'subfolder', 'resume'), "resume should be one of 'overwrite' 'subfolder' or 'resume'"
         append_run_num = resume == 'subfolder'
-        resume = resume == 'resume' or resume
+        resume = resume in ('resume', True)
 
         if not vectorized:
             transform = vectorize(transform)
