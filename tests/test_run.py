@@ -926,6 +926,32 @@ def test_nestedsampler_without_log_dir():
     assert abs(r['logz'] - np.log(2 * np.pi * 0.1**2)) < 5 * r['logzerr']
 
 
+@pytest.mark.parametrize("storage_backend", ['hdf5', 'tsv', 'csv'])
+def test_resume_loads_points(storage_backend):
+    folder = tempfile.mkdtemp()
+    try:
+        ncalls = []
+        for resume in 'overwrite', 'resume', 'overwrite':
+            calls = []
+
+            def loglike(x):
+                calls.append(len(x))
+                return -0.5 * (((x - 0.5) / 0.1)**2).sum(axis=1)
+
+            np.random.seed(1)
+            sampler = ReactiveNestedSampler(
+                ['a', 'b'], loglike, vectorized=True, log_dir=folder,
+                resume=resume, storage_backend=storage_backend)
+            assert sampler.pointstore.stack_empty == (resume == 'overwrite')
+            sampler.run(max_num_improvement_loops=0, min_ess=0, min_num_live_points=100, viz_callback=False)
+            sampler.pointstore.close()
+            ncalls.append(sum(calls))
+        assert ncalls[1] < ncalls[0] / 10, ncalls
+        assert ncalls[2] > ncalls[0] / 2, ncalls
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 if __name__ == '__main__':
     #test_run_compat()
     #test_run_resume(dlogz=0.5)

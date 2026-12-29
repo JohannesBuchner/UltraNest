@@ -1200,11 +1200,9 @@ class ReactiveNestedSampler:
             storage_filename = os.path.join(self.logs['results'], 'points.' + storage_backend)
             storage_num_cols = 3 + self.x_dim + self.num_params
             if storage_backend == 'tsv':
-                self.pointstore = TextPointStore(storage_filename, storage_num_cols)
-                self.pointstore.delimiter = '\n'
+                self.pointstore = TextPointStore(storage_filename, storage_num_cols, delimiter='\t', mode='a' if resume else 'w')
             elif storage_backend == 'csv':
-                self.pointstore = TextPointStore(storage_filename, storage_num_cols)
-                self.pointstore.delimiter = ','
+                self.pointstore = TextPointStore(storage_filename, storage_num_cols, delimiter=',', mode='a' if resume else 'w')
             elif storage_backend == 'hdf5':
                 self.pointstore = HDF5PointStore(storage_filename, storage_num_cols, mode='a' if resume else 'w')
             else:
