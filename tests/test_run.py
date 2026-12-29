@@ -952,6 +952,15 @@ def test_resume_loads_points(storage_backend):
         shutil.rmtree(folder, ignore_errors=True)
 
 
+def test_run_compat_quiet():
+    from ultranest.solvecompat import pymultinest_solve_compat as solve
+    np.random.seed(1)
+    result = solve(
+        LogLikelihood=lambda x: -0.5 * (((x - 0.5) / 0.1)**2).sum(), Prior=lambda u: u,
+        n_dims=2, n_live_points=100, verbose=False)
+    assert abs(result['logZ'] - np.log(2 * np.pi * 0.1**2)) < 1
+
+
 if __name__ == '__main__':
     #test_run_compat()
     #test_run_resume(dlogz=0.5)
