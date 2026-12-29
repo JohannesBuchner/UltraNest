@@ -1821,7 +1821,7 @@ class ReactiveNestedSampler:
             warning_message2 = "To improve efficiency, modify the transformation so that the current live points%s are ellipsoidal, " + \
                 "or use a stepsampler, or set frac_remain to a lower number (e.g., 0.5) to terminate earlier."
             if self.log_to_disk:
-                debug_filename = os.path.join(self.logs['extra'], 'sampling-stuck-it%d')
+                debug_filename = os.path.join(self.logs['extra'], 'sampling-stuck-it%d' % nit)
                 np.savez(
                     debug_filename + '.npz',
                     u=self.region.u, unormed=self.region.unormed,

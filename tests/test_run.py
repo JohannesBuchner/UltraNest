@@ -1010,6 +1010,24 @@ def test_tregion_cleared_without_logging():
         assert sampler.tregion is None
 
 
+def test_sampling_stuck_debug_filename():
+    folder = tempfile.mkdtemp()
+    try:
+        np.random.seed(1)
+        sampler = ReactiveNestedSampler(
+            ['a', 'b'], _gauss_loglike(0.5), vectorized=True, log_dir=folder, resume='overwrite')
+        sampler.run(show_status=False, viz_callback=False, max_iters=150, max_num_improvement_loops=0, min_num_live_points=100)
+        sampler.sampling_slow_warned = False
+        sampler.region.maxradiussq = 0.1
+        sampler._refill_samples(-5.0, 100000, 21)
+        sampler.pointstore.close()
+        extra_files = sorted(os.listdir(os.path.join(folder, 'extra')))
+        assert 'sampling-stuck-it21.csv' in extra_files, extra_files
+        assert 'sampling-stuck-it21.npz' in extra_files, extra_files
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 if __name__ == '__main__':
     #test_run_compat()
     #test_run_resume(dlogz=0.5)
