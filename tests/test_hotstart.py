@@ -224,6 +224,19 @@ def test_auxiliary_problems_preserve_evidence():
         assert np.allclose(logl1, logl2)
 
 
+def test_warmstart_uses_posterior_weights(monkeypatch, tmp_path):
+    # file as written by ReactiveNestedSampler: the first column are the posterior weights
+    u = np.random.RandomState(1).uniform(size=(10000, 1))
+    logl = -0.5 * ((u[:,0] - 0.5) / 0.01)**2
+    weights = np.exp(logl) / np.exp(logl).sum()
+    filename = str(tmp_path / 'weighted_post_untransformed.txt')
+    np.savetxt(filename, np.hstack((weights.reshape((-1, 1)), logl.reshape((-1, 1)), u)), header='weight logl a', comments='')
+    monkeypatch.setattr('ultranest.integrator.get_auxiliary_contbox_parameterization', lambda *args, **kwargs: kwargs)
+    result = warmstart_from_similar_file(filename, ['a'], None, None)
+    stdev = np.average((result['upoints'][:,0] - 0.5)**2, weights=result['uweights'])**0.5
+    assert np.isclose(stdev, 0.01, rtol=0.1), stdev
+
+
 if __name__ == '__main__':
     test_hotstart_SLOW()
     test_contbox_hotstart()

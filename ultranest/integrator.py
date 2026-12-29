@@ -1011,8 +1011,8 @@ def warmstart_from_similar_file(
         warnings.warn('not hot-resuming, could not load file "%s"' % usample_filename, stacklevel=2)
         return param_names, loglike, transform, vectorized
 
-    ulogl = auxiliary_usamples[:,1]
-    uweights_full = auxiliary_usamples[:,0] * np.exp(ulogl - ulogl.max())
+    # the first column are the posterior weights, which already include the likelihood
+    uweights_full = auxiliary_usamples[:,0]
     mask = uweights_full > 0
     uweights = uweights_full[mask]
     uweights /= uweights.sum()
