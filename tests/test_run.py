@@ -844,6 +844,62 @@ def test_nestedsampler_overwrite():
         shutil.rmtree(folder, ignore_errors=True)
 
 
+def test_nestedsampler_mpi_initial_points():
+    import threading
+
+    class ThreadComm:
+        """Minimal communicator connecting threads."""
+
+        def __init__(self, size):
+            self.size, self.data = size, [None] * size
+            self.barrier, self.local = threading.Barrier(size, timeout=60), threading.local()
+
+        def Get_size(self):
+            return self.size
+
+        def Get_rank(self):
+            return self.local.rank
+
+        def _exchange(self, value):
+            self.data[self.local.rank] = value
+            self.barrier.wait()
+            result = list(self.data)
+            self.barrier.wait()
+            return result
+
+        def bcast(self, value, root=0):
+            return self._exchange(value)[root]
+
+        def gather(self, value, root=0):
+            result = self._exchange(value)
+            return result if self.local.rank == root else None
+
+        def scatter(self, value, root=0):
+            return self._exchange(value)[root][self.local.rank]
+
+    comm = ThreadComm(3)
+    results = {}
+    folder = tempfile.mkdtemp()
+
+    def work(rank):
+        comm.local.rank = rank
+        sampler = NestedSampler(
+            ['a', 'b'], _gauss_loglike(0.5), transform=lambda u: np.asarray(u) * 1.0,
+            vectorized=True, log_dir=folder, num_live_points=50, comm=comm)
+        results[rank] = sampler.run(max_iters=10)
+
+    try:
+        threads = [threading.Thread(target=work, args=(rank,), daemon=True) for rank in range(3)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(120)
+        weighted = results[0]['weighted_samples']
+        assert_allclose(weighted['logl'], _gauss_loglike(0.5)(weighted['points']))
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 if __name__ == '__main__':
     #test_run_compat()
     #test_run_resume(dlogz=0.5)

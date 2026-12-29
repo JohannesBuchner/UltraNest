@@ -643,14 +643,14 @@ class NestedSampler:
             active_v = self.transform(active_u)
 
             if self.use_mpi:
+                # contiguous chunks, so that concatenating the gathered
+                # likelihoods restores the order of active_u and active_v
                 if self.mpi_rank == 0:
-                    chunks = [[] for _ in range(self.mpi_size)]
-                    for i, chunk in enumerate(active_v):
-                        chunks[i % self.mpi_size].append(chunk)
+                    chunks = np.array_split(active_v, self.mpi_size)
                 else:
                     chunks = None
                 data = self.comm.scatter(chunks, root=0)
-                active_logl = self.loglike(data)
+                active_logl = self.loglike(data) if len(data) > 0 else np.empty((0,))
                 recv_active_logl = self.comm.gather(active_logl, root=0)
                 recv_active_logl = self.comm.bcast(recv_active_logl, root=0)
                 active_logl = np.concatenate(recv_active_logl, axis=0)
