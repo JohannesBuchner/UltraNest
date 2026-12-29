@@ -994,6 +994,22 @@ def test_resume_similar_without_transform():
         shutil.rmtree(folder, ignore_errors=True)
 
 
+def test_tregion_cleared_without_logging():
+    np.random.seed(1)
+    sampler = ReactiveNestedSampler(
+        ['a', 'b'], _gauss_loglike(0.5), transform=lambda u: u**2, vectorized=True)
+    sampler.run(max_iters=150, show_status=False, viz_callback=False, max_num_improvement_loops=0, min_num_live_points=100)
+    u = sampler.region.u.copy()
+    # exactly collinear active_p triggers LinAlgError when building tregion
+    p = np.column_stack((np.arange(len(u), dtype=float), 2.0 * np.arange(len(u), dtype=float)))
+    for log_flag in True, False:
+        sampler.tregion = object()
+        sampler.log = log_flag
+        sampler.build_tregion = True
+        sampler._update_region(u, np.arange(len(u)), active_p=p, nbootstraps=30)
+        assert sampler.tregion is None
+
+
 if __name__ == '__main__':
     #test_run_compat()
     #test_run_resume(dlogz=0.5)

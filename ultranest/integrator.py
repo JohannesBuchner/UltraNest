@@ -2161,11 +2161,11 @@ class ReactiveNestedSampler:
             except FloatingPointError:
                 if self.log:
                     self.logger.debug("not updating t-ellipsoid", exc_info=True)
-                    self.tregion = None
+                self.tregion = None
             except np.linalg.LinAlgError:
                 if self.log:
                     self.logger.debug("not updating t-ellipsoid", exc_info=True)
-                    self.tregion = None
+                self.tregion = None
 
         return updated
 
