@@ -179,7 +179,7 @@ def generate_partial_differential_direction(ui, region, scale=1):
     # use doubling procedure to identify left and right maxima borders
     # v = np.zeros(ndim)
     # v[mask] = (region.u[i,mask] - region.u[i2,mask]) * scale
-    return v
+    return v * scale
 
 
 def generate_region_oriented_direction(ui, region, scale=1):
@@ -232,7 +232,8 @@ def generate_region_random_direction(ui, region, scale=1):
     # choose axis in transformed space:
     v1 = np.random.normal(0, 1, size=len(ui))
     v1 *= scale / np.linalg.norm(v1)
-    v = np.dot(region.transformLayer.axes, v1)
+    # the rows of axes are the principal axes in u-space
+    v = np.dot(v1, region.transformLayer.axes)
     return v
 
 
@@ -664,6 +665,7 @@ class StepSampler:
 
         """
         self.history = []
+        self.interval = None
         self.nsteps = nsteps
         self.nrejects = 0
         self.scale = scale
@@ -1023,6 +1025,8 @@ class StepSampler:
         for j, (_uj, Lj) in enumerate(self.history):
             if not Lj > Lmin:
                 self.history = self.history[:j]
+                # the slice (if any) was built around the point we abandon
+                self.interval = None
                 # print("wandered out of L constraint; reverting", ui[0])
                 break
         if len(self.history) > 0:
@@ -1044,6 +1048,13 @@ class StepSampler:
             del i
 
         while True:
+            if len(self.history) > self.nsteps and self.history[-1] is not self.history[0]:
+                # enough steps, the last of which stayed at the current point,
+                # because the proposal was outside
+                u, L = self.history[-1]
+                p = transform(u.reshape((1, -1)))[0]
+                self.finalize_chain(region=region, Lmin=Lmin, Ls=Ls)
+                return u, p, L, 0
             unew = self.move(ui, region, ndraw=ndraw, plot=plot)
             # print("proposed: %s -> %s" % (ui, unew))
             if plot:
@@ -1100,6 +1111,19 @@ class StepSampler:
 class MHSampler(StepSampler):
     """Gaussian Random Walk."""
 
+    def adjust_outside_region(self):
+        """Stay at the current point, given that the proposal landed outside.
+
+        Drawing until a proposal is inside would not maintain detailed balance:
+        it favours leaving the vicinity of the border.
+        """
+        self.adjust_accept(False, unew=None, pnew=None, Lnew=None, nc=0)
+        if len(self.history) > self.nsteps and self.history[-1] is self.history[0]:
+            # stuck: did not move within nsteps. The scale is probably very wrong
+            self.scale /= self.nudge**10
+            self.next_scale = self.scale
+            assert self.scale > 0
+
     def move(self, ui, region, ndraw=1, plot=False):
         """Move in u-space with a Gaussian proposal.
 
@@ -1110,7 +1134,7 @@ class MHSampler(StepSampler):
         region: object
             ignored
         ndraw: int
-            number of points to draw.
+            ignored, because a Metropolis step can only consider one proposal.
         plot: bool
             ignored
 
@@ -1121,7 +1145,7 @@ class MHSampler(StepSampler):
         """
         # propose in that direction
         direction = self.generate_direction(ui, region, scale=self.scale)
-        jitter = direction * np.random.normal(0, 1, size=(min(10, ndraw), 1))
+        jitter = direction * np.random.normal(0, 1, size=(1, 1))
         unew = ui.reshape((1, -1)) + jitter
         return unew
 
@@ -1572,8 +1596,16 @@ class OrthogonalDirectionGenerator:
             proposed_directions = np.empty((ndim, ndim))
             for i in range(ndim):
                 proposed_directions[i] = self.generate_direction(ui, region, scale=scale)
-            q, r = np.linalg.qr(proposed_directions)
-            self.directions = np.dot(q, np.diag(np.diag(r)))
+            # orthogonalize the rows, keeping the length of the
+            # component orthogonal to the previous directions
+            q, r = np.linalg.qr(proposed_directions.T)
+            directions = (q * np.diag(r)).T
+            # proposals which are linearly dependent on previous ones have no
+            # orthogonal component; use them as they are
+            lengths = np.abs(np.diag(r))
+            dependent = lengths <= 1e-10 * np.linalg.norm(proposed_directions, axis=1)
+            directions[dependent] = proposed_directions[dependent]
+            self.directions = directions
             self.axis_index = 0
 
         v = self.directions[self.axis_index]

@@ -566,6 +566,107 @@ def test_island_point_selector():
     assert leaked
 
 
+def test_region_random_direction_follows_covariance():
+    from ultranest.stepfuncs import generate_region_random_direction as generate_region_random_direction_vectorized
+    np.random.seed(1)
+    cov = np.array([[1, 0.99], [0.99, 1]]) * 0.05**2
+    us = np.random.multivariate_normal([0.5, 0.5], cov, size=1000)
+    layer = AffineLayer()
+    layer.optimize(us, us)
+    region = MLFriends(us, layer)
+    ui = us[0]
+    v = np.array([generate_region_random_direction(ui, region, scale=2) for _ in range(1000)])
+    v_vectorized = generate_region_random_direction_vectorized(us, region, scale=2)
+    for directions in v, v_vectorized:
+        # documented: length of direction vector is given in t-space
+        assert np.allclose(np.linalg.norm(np.dot(directions, layer.T), axis=1), 2)
+        assert np.corrcoef(directions.T)[0,1] > 0.97, np.corrcoef(directions.T)
+
+
+def test_orthogonal_directions():
+    ndim = 4
+    np.random.seed(1)
+    region = make_region(ndim)
+    proposals = []
+
+    def generate_direction(ui, region, scale=1):
+        proposals.append(generate_differential_direction(ui, region, scale=scale))
+        return proposals[-1]
+
+    generator = OrthogonalDirectionGenerator(generate_direction)
+    v = np.array([generator(region.u[0], region) for _ in range(ndim)])
+    products = np.dot(v, v.T)
+    assert np.allclose(products, np.diag(np.diag(products))), products
+    assert np.allclose(v[0], proposals[0]), (v[0], proposals[0])
+    # linearly dependent proposals should not give null vectors
+    generator = OrthogonalDirectionGenerator(generate_cube_oriented_direction)
+    for _ in range(20 * ndim):
+        assert np.linalg.norm(generator(region.u[0], region)) > 0
+
+
+def test_partial_differential_direction_respects_scale():
+    np.random.seed(1)
+    region = make_region(5)
+    np.random.seed(2)
+    v1 = generate_partial_differential_direction(region.u[0], region, scale=1.0)
+    np.random.seed(2)
+    v2 = generate_partial_differential_direction(region.u[0], region, scale=0.25)
+    assert np.allclose(v2, 0.25 * v1)
+
+
+def test_random_walk_uniform_at_border():
+    from ultranest.popstepsampler import PopulationRandomWalkSampler, generate_random_direction as generate_random_direction_vectorized
+    np.random.seed(1)
+    region = make_region(2, us=np.random.uniform(size=(400, 2)))
+
+    def flat_loglike(x):
+        return np.zeros(len(x))
+
+    def identity(u):
+        return u * 1.0
+
+    # if started from a uniform distribution, it should stay uniform
+    results = []
+    for _ in range(3000):
+        stepsampler = CubeMHSampler(nsteps=20, scale=0.5)
+        us = np.random.uniform(size=(1, 2))
+        u = None
+        while u is None:
+            u, _, _, _ = stepsampler.__next__(region, -1.0, us, np.zeros(1), identity, flat_loglike)
+        results.append(u)
+    us = np.random.uniform(size=(3000, 2))
+    stepsampler = PopulationRandomWalkSampler(
+        popsize=20000, nsteps=20, scale=0.5, generate_direction=generate_random_direction_vectorized)
+    stepsampler.__next__(region, -1.0, us, np.zeros(3000), identity, flat_loglike)
+    results2 = [u for u, _, _ in stepsampler.prepared_samples]
+    for samples in np.array(results), np.array(results2):
+        near_border = np.logical_or(samples < 0.1, samples > 0.9).mean()
+        assert 0.185 < near_border < 0.215, near_border
+
+
+def test_slice_reset_when_stepping_back():
+    np.random.seed(1)
+    region = make_region(2, us=np.random.uniform(size=(400, 2)))
+
+    def loglike(x):
+        return -((x - 0.5)**2).sum(axis=1)
+
+    def identity(u):
+        return u * 1.0
+
+    us = np.array([[0.5, 0.5]])
+    stepsampler = SliceSampler(nsteps=1000, generate_direction=generate_random_direction, scale=0.1)
+    # advance until a slice was found for a point that is worse than the start
+    while len(stepsampler.history) < 2 or stepsampler.interval is None or not stepsampler.found_right:
+        stepsampler.__next__(region, -0.2, us, loglike(us), identity, loglike)
+    old_direction = stepsampler.interval[0]
+    # now the threshold increases, so that only the first point remains
+    Lmin = max(L for _, L in stepsampler.history[1:])
+    stepsampler.__next__(region, Lmin, us, loglike(us), identity, loglike)
+    assert len(stepsampler.history) == 1
+    assert stepsampler.interval[0] is not old_direction
+
+
 if __name__ == '__main__':
     #test_stepsampler_cubemh(plot=True)
     #test_stepsampler_regionmh(plot=False)
