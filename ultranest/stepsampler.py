@@ -665,6 +665,7 @@ class StepSampler:
 
         """
         self.history = []
+        self.interval = None
         self.nsteps = nsteps
         self.nrejects = 0
         self.scale = scale
@@ -1024,6 +1025,8 @@ class StepSampler:
         for j, (_uj, Lj) in enumerate(self.history):
             if not Lj > Lmin:
                 self.history = self.history[:j]
+                # the slice (if any) was built around the point we abandon
+                self.interval = None
                 # print("wandered out of L constraint; reverting", ui[0])
                 break
         if len(self.history) > 0:

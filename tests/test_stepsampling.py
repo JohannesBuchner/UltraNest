@@ -644,6 +644,29 @@ def test_random_walk_uniform_at_border():
         assert 0.185 < near_border < 0.215, near_border
 
 
+def test_slice_reset_when_stepping_back():
+    np.random.seed(1)
+    region = make_region(2, us=np.random.uniform(size=(400, 2)))
+
+    def loglike(x):
+        return -((x - 0.5)**2).sum(axis=1)
+
+    def identity(u):
+        return u * 1.0
+
+    us = np.array([[0.5, 0.5]])
+    stepsampler = SliceSampler(nsteps=1000, generate_direction=generate_random_direction, scale=0.1)
+    # advance until a slice was found for a point that is worse than the start
+    while len(stepsampler.history) < 2 or stepsampler.interval is None or not stepsampler.found_right:
+        stepsampler.__next__(region, -0.2, us, loglike(us), identity, loglike)
+    old_direction = stepsampler.interval[0]
+    # now the threshold increases, so that only the first point remains
+    Lmin = max(L for _, L in stepsampler.history[1:])
+    stepsampler.__next__(region, Lmin, us, loglike(us), identity, loglike)
+    assert len(stepsampler.history) == 1
+    assert stepsampler.interval[0] is not old_direction
+
+
 if __name__ == '__main__':
     #test_stepsampler_cubemh(plot=True)
     #test_stepsampler_regionmh(plot=False)
