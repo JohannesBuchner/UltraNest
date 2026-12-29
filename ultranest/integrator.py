@@ -484,7 +484,8 @@ class NestedSampler:
         resume = resume in ('resume', True)
 
         if not vectorized:
-            transform = vectorize(transform)
+            if transform is not None:
+                transform = vectorize(transform)
             loglike = vectorize(loglike)
 
         if transform is None:
@@ -795,7 +796,7 @@ class NestedSampler:
                     u = region.sample(nsamples=ndraw)
                     nu = u.shape[0]
                     if nu == 0:
-                        v = np.empty((0, self.x_dim))
+                        v = np.empty((0, self.num_params))
                         logl = np.empty((0,))
                     else:
                         v = self.transform(u)

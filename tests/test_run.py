@@ -900,6 +900,21 @@ def test_nestedsampler_mpi_initial_points():
         shutil.rmtree(folder, ignore_errors=True)
 
 
+def test_nestedsampler_transform_none():
+    folder = tempfile.mkdtemp()
+    try:
+        np.random.seed(1)
+        sampler = NestedSampler(
+            ['a', 'b'], lambda x: _gauss_loglike(0.5)(x.reshape((1, -1)))[0],
+            log_dir=folder, num_live_points=100)
+        r = sampler.run(max_iters=10)
+        sampler.pointstore.close()
+        weighted = r['weighted_samples']
+        assert_allclose(weighted['logl'], _gauss_loglike(0.5)(weighted['points']))
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 if __name__ == '__main__':
     #test_run_compat()
     #test_run_resume(dlogz=0.5)
