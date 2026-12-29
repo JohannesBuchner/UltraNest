@@ -1698,7 +1698,7 @@ class ReactiveNestedSampler:
 
         Llo_KL = np.inf
         Lhi_KL = -np.inf
-        for pi, dKLi, logwi in zip(p.transpose(), dKLtot, other_logw):
+        for pi, dKLi, logwi in zip(p.transpose(), dKLtot, other_logw.transpose()):
             if dKLi > dKL:
                 ilo, ihi = _get_cumsum_range(pi, 1. / 400)
                 # ilo and ihi are most likely missing in this iterator

@@ -961,6 +961,25 @@ def test_run_compat_quiet():
     assert abs(result['logZ'] - np.log(2 * np.pi * 0.1**2)) < 1
 
 
+def test_find_strategy_KL_interval():
+    niter, nbootstraps = 200, 10
+    rng = np.random.RandomState(1)
+    logl = np.linspace(-100, 0, niter)
+    # posterior mass and differences between bootstraps are near logl=-50
+    logw = np.tile(-0.5 * ((logl + 50) / 5.0)**2, (nbootstraps + 1, 1)).transpose()
+    logw[np.abs(logl + 50) < 8, 1:] += rng.normal(size=nbootstraps)
+
+    class MockIterator:
+        logweights = logw - logl.reshape((-1, 1))
+        all_logZ = np.log(np.exp(logw).sum(axis=0))
+        logZ, logZerr, logZerr_bs = all_logZ[0], 0.1, 0.1
+        istail = np.arange(niter) == niter - 1
+
+    sampler = ReactiveNestedSampler(['a'], lambda x: x[:,0], vectorized=True)
+    _, (Llo, Lhi), _ = sampler._find_strategy(logl, MockIterator(), dlogz=100., dKL=0.01, min_ess=0)
+    assert -75 < Llo < -50 < Lhi < -25, (Llo, Lhi)
+
+
 if __name__ == '__main__':
     #test_run_compat()
     #test_run_resume(dlogz=0.5)
