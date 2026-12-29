@@ -980,6 +980,20 @@ def test_find_strategy_KL_interval():
     assert -75 < Llo < -50 < Lhi < -25, (Llo, Lhi)
 
 
+def test_resume_similar_without_transform():
+    folder = tempfile.mkdtemp()
+    np.random.seed(1)
+    try:
+        for center in 0.5, 0.501:
+            sampler = ReactiveNestedSampler(
+                ['a', 'b'], lambda x: -0.5 * (((x - center) / 0.1)**2).sum(axis=1),
+                vectorized=True, log_dir=folder, resume='resume-similar', warmstart_max_tau=0.5)
+            sampler.run(max_num_improvement_loops=0, min_ess=0, min_num_live_points=100, viz_callback=False)
+            sampler.pointstore.close()
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 if __name__ == '__main__':
     #test_run_compat()
     #test_run_resume(dlogz=0.5)

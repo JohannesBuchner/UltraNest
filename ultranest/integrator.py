@@ -1235,7 +1235,7 @@ class ReactiveNestedSampler:
                 if self.log:
                     self.logger.info('trying to salvage points from previous, different run ...')
                 resume_from_similar_file(
-                    log_dir, x_dim, loglike, transform,
+                    log_dir, x_dim, loglike, transform if transform is not None else (lambda x: x),
                     ndraw=ndraw_min if vectorized else 1,
                     max_tau=warmstart_max_tau, verbose=False)
                 self.pointstore = HDF5PointStore(
