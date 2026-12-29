@@ -49,7 +49,7 @@ def infinite_U_zscore(sample, B):
 class UniformOrderAccumulator():
     """U test accumulator.
 
-    Stores rank orders (1 to N), for comparison with a uniform order.
+    Stores rank orders (0 to N-1), for comparison with a uniform order.
 
     See section 4.5.2 of Buchner (2023, https://arxiv.org/abs/2101.09675),
     based on the Mann-Whitney-Wilcoxon U test against a uniform integer
@@ -68,14 +68,14 @@ class UniformOrderAccumulator():
 
     def add(self, order, N):
         """
-        Accumulate rank *order* (0 to N).
+        Accumulate rank *order*, out of *N* equally likely ranks.
 
         Parameters
         ----------
         order: int
-            rank between 0 and N (inclusive).
+            rank, between 0 and N - 1 (inclusive) for an unbiased sampler.
         N: int
-            maximum rank allowed.
+            number of possible ranks, i.e., number of live points.
         """
         if not 0 <= order <= N:
             raise ValueError("order %d out of %d invalid" % (order, N))

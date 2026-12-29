@@ -819,7 +819,9 @@ class MultiCounter:
                     # rootids is 400 ints pointing to the root id where each parallel_values is from
                     # self.rootids[i] says which rootids belong to this bootstrap
                     # need which of the parallel_values are active here
-                    acc.add((parallel_values_here < child.value).sum(), nlive0)
+                    # rank among the nlive0 - 1 other live points, i.e. 0 .. nlive0 - 1:
+                    # the node being replaced is still listed, but always lower
+                    acc.add(np.logical_and(parallel_values_here > Li, parallel_values_here < child.value).sum(), nlive0)
                     if abs(acc.zscore) > self.insertion_order_threshold:
                         self.insertion_order_runs.append(len(acc))
                         acc.reset()

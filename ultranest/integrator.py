@@ -2748,7 +2748,8 @@ class ReactiveNestedSampler:
                     child = self.pointpile.make_node(L, u, p)
                     main_iterator.Lmax = max(main_iterator.Lmax, L)
                     if np.isfinite(insertion_test_zscore_threshold) and nlive > 1:
-                        insertion_test.add((active_values < L).sum(), nlive)
+                        # do not count the live point being replaced
+                        insertion_test.add(np.logical_and(active_values > Lmin, active_values < L).sum(), nlive)
                         if abs(insertion_test.zscore) > insertion_test_zscore_threshold:
                             insertion_test_runs.append(insertion_test.N)
                             insertion_test_quality = insertion_test.N

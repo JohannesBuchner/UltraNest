@@ -415,6 +415,24 @@ def test_treedump():
 	os.remove("test_tree.hdf5")
 	
 
+def test_insertion_order_unbiased():
+    # perfect nested sampler, with logL = -log(V)
+    nlive = 50
+    rng = np.random.RandomState(1)
+    roots = [TreeNode(value=-np.log(v), id=i) for i, v in enumerate(rng.uniform(size=nlive))]
+    main_iterator = MultiCounter(nroots=nlive, nbootstraps=1, check_insertion_order=True)
+    main_iterator.insertion_order_threshold = np.inf
+    explorer = BreadthFirstIterator(roots)
+    for i in range(20000):
+        rootid, node, (_, active_rootids, active_values, _) = explorer.next_node()
+        node.children = [TreeNode(value=node.value - np.log(rng.uniform()), id=nlive + i)]
+        main_iterator.passing_node(rootid, node, active_rootids, active_values)
+        explorer.expand_children_of(rootid, node)
+    zscore = main_iterator.insertion_order_accumulator.zscore
+    assert len(main_iterator.insertion_order_accumulator) == 20000
+    assert abs(zscore) < 4, zscore
+
+
 if __name__ == '__main__':
 	for nlive in [100, 400, 2000]:
 		test_singleblock(nlive)
