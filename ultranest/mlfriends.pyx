@@ -1069,6 +1069,30 @@ class MLFriends(object):
         assert maxf > 0, (maxf, self.u, self.unormed)
         return maxd, maxf
 
+    def _inside_wrap(self, w, v):
+        """Check that points are not outside the range of wrapped parameters.
+
+        In whitened space, `v` may lie beyond the edge of a wrapped parameter.
+        `w = untransform(v)` then folds it back to the other side. That location is
+        also reachable directly, so such points need to be ignored for
+        a uniform sampling density.
+
+        Parameters
+        ----------
+        w: array of vectors
+            points in u-space, `transformLayer.untransform(v)`
+        v: array of vectors
+            points in whitened space
+
+        Returns
+        -------
+        mask: array of bools
+            True for each point which was not folded.
+        """
+        if not self.transformLayer.has_wraps:
+            return np.ones(len(w), dtype=bool)
+        return np.isclose(self.transformLayer.transform(w), v, atol=1e-3).all(axis=1)
+
     def sample_from_points(self, nsamples=100):
         """Draw uniformly sampled points from MLFriends region.
 
@@ -1089,6 +1113,7 @@ class MLFriends(object):
         vmask = np.random.uniform(high=nnearby) < 1
         w = self.transformLayer.untransform(v[vmask,:])
         wmask = np.logical_and(w > 0, w < 1).all(axis=1)
+        wmask[wmask] = self._inside_wrap(w[wmask], v[vmask,:][wmask])
         wmask[wmask] = self.inside_ellipsoid(w[wmask])
 
         return w[wmask,:]
@@ -1128,6 +1153,7 @@ class MLFriends(object):
         # check if inside unit cube
         w = self.transformLayer.untransform(v[vmask,:])
         wmask = np.logical_and(w > 0, w < 1).all(axis=1)
+        wmask[wmask] = self._inside_wrap(w[wmask], v[vmask,:][wmask])
         wmask[wmask] = self.inside_ellipsoid(w[wmask])
 
         return w[wmask,:]

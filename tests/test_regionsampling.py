@@ -208,6 +208,24 @@ def test_local_layer_ignores_cluster_separation():
     assert np.allclose(stdev, [0.002, 0.02], rtol=0.2), stdev
 
 
+def test_wrapped_sampling_is_uniform():
+    np.random.seed(3)
+    points = np.random.uniform(size=(100, 2))
+    points[:,1] = 0.5 + 0.01 * (points[:,1] - 0.5)
+    transformLayer = AffineLayer(wrapped_dims=[0])
+    transformLayer.optimize(points, points)
+    region = MLFriends(points, transformLayer)
+    region.maxradiussq, region.enlarge = region.compute_enlargement(nbootstraps=30)
+    region.enlarge *= 100
+    region.create_ellipsoid()
+    cut = transformLayer.wrap_cuts[0]
+    for method in region.sample_from_transformed_boundingbox, region.sample_from_points:
+        samples = method(400000)
+        distance = np.abs((samples[:,0] - cut + 0.5) % 1 - 0.5)
+        density_ratio = ((distance < 0.03).mean() / 0.06) / ((distance > 0.2).mean() / 0.6)
+        assert 0.8 < density_ratio < 1.2, (method, density_ratio)
+
+
 if __name__ == '__main__':
     #test_region_sampling_scaling(plot=True)
     #test_region_sampling_affine(plot=True)
