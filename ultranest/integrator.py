@@ -765,14 +765,12 @@ class NestedSampler:
             while True:
                 if ib >= len(samples) and use_point_stack:
                     # root checks the point store
-                    next_point = np.zeros((1, 3 + self.x_dim + self.num_params))
+                    next_point = np.zeros((1, 3 + self.x_dim + self.num_params)) - np.inf
 
                     if self.log_to_disk:
                         _, stored_point = self.pointstore.pop(loglstar)
                         if stored_point is not None:
                             next_point[0,:] = stored_point
-                        else:
-                            next_point[0,:] = -np.inf
                         use_point_stack = not self.pointstore.stack_empty
 
                     if self.use_mpi:  # and informs everyone

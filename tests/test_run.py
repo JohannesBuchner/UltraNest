@@ -915,6 +915,17 @@ def test_nestedsampler_transform_none():
         shutil.rmtree(folder, ignore_errors=True)
 
 
+def test_nestedsampler_without_log_dir():
+    np.random.seed(1)
+    loglike = lambda x: _gauss_loglike(0.5)(x.reshape((1, -1)))[0]
+    sampler = NestedSampler(['a', 'b'], loglike, log_dir=None, num_live_points=100)
+    r = sampler.run(max_iters=50)
+    weighted = r['weighted_samples']
+    assert_allclose(weighted['logl'], _gauss_loglike(0.5)(weighted['points']))
+    r = NestedSampler(['a', 'b'], loglike, log_dir=None, num_live_points=100).run()
+    assert abs(r['logz'] - np.log(2 * np.pi * 0.1**2)) < 5 * r['logzerr']
+
+
 if __name__ == '__main__':
     #test_run_compat()
     #test_run_resume(dlogz=0.5)
