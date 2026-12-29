@@ -179,7 +179,7 @@ def generate_partial_differential_direction(ui, region, scale=1):
     # use doubling procedure to identify left and right maxima borders
     # v = np.zeros(ndim)
     # v[mask] = (region.u[i,mask] - region.u[i2,mask]) * scale
-    return v
+    return v * scale
 
 
 def generate_region_oriented_direction(ui, region, scale=1):

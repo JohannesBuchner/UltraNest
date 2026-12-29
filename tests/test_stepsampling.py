@@ -604,6 +604,16 @@ def test_orthogonal_directions():
         assert np.linalg.norm(generator(region.u[0], region)) > 0
 
 
+def test_partial_differential_direction_respects_scale():
+    np.random.seed(1)
+    region = make_region(5)
+    np.random.seed(2)
+    v1 = generate_partial_differential_direction(region.u[0], region, scale=1.0)
+    np.random.seed(2)
+    v2 = generate_partial_differential_direction(region.u[0], region, scale=0.25)
+    assert np.allclose(v2, 0.25 * v1)
+
+
 if __name__ == '__main__':
     #test_stepsampler_cubemh(plot=True)
     #test_stepsampler_regionmh(plot=False)
