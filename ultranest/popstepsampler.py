@@ -314,6 +314,11 @@ class PopulationRandomWalkSampler(GenericPopulationSampler):
                 # compute intersection of u + t * v with unit cube
                 tleft, tright = unitcube_line_intersection(allu, v)
                 proposed_t = scipy.stats.truncnorm.rvs(tleft, tright, loc=0, scale=1).reshape((-1, 1))
+                # the truncation makes the proposal asymmetric. For detailed balance,
+                # correct by the ratio of the normalisations of forward and reverse move
+                forward_norm = scipy.stats.norm.cdf(tright) - scipy.stats.norm.cdf(tleft)
+                reverse_norm = scipy.stats.norm.cdf(tright - proposed_t[:,0]) - scipy.stats.norm.cdf(tleft - proposed_t[:,0])
+                mask_balance = np.random.uniform(size=self.popsize) * reverse_norm < forward_norm
 
                 proposed_u = allu + v * proposed_t
                 mask_outside = ~np.logical_and(proposed_u > 0, proposed_u < 1).all(axis=1)
@@ -322,7 +327,7 @@ class PopulationRandomWalkSampler(GenericPopulationSampler):
                 proposed_p = transform(proposed_u)
                 # accept if likelihood threshold exceeded
                 proposed_L = loglike(proposed_p)
-                mask_accept = proposed_L > Lmin
+                mask_accept = np.logical_and(proposed_L > Lmin, mask_balance)
                 self.nrejects += (~mask_accept).sum()
                 allu[mask_accept,:] = proposed_u[mask_accept,:]
                 if allp is None:

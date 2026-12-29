@@ -614,6 +614,36 @@ def test_partial_differential_direction_respects_scale():
     assert np.allclose(v2, 0.25 * v1)
 
 
+def test_random_walk_uniform_at_border():
+    from ultranest.popstepsampler import PopulationRandomWalkSampler, generate_random_direction as generate_random_direction_vectorized
+    np.random.seed(1)
+    region = make_region(2, us=np.random.uniform(size=(400, 2)))
+
+    def flat_loglike(x):
+        return np.zeros(len(x))
+
+    def identity(u):
+        return u * 1.0
+
+    # if started from a uniform distribution, it should stay uniform
+    results = []
+    for _ in range(3000):
+        stepsampler = CubeMHSampler(nsteps=20, scale=0.5)
+        us = np.random.uniform(size=(1, 2))
+        u = None
+        while u is None:
+            u, _, _, _ = stepsampler.__next__(region, -1.0, us, np.zeros(1), identity, flat_loglike)
+        results.append(u)
+    us = np.random.uniform(size=(3000, 2))
+    stepsampler = PopulationRandomWalkSampler(
+        popsize=20000, nsteps=20, scale=0.5, generate_direction=generate_random_direction_vectorized)
+    stepsampler.__next__(region, -1.0, us, np.zeros(3000), identity, flat_loglike)
+    results2 = [u for u, _, _ in stepsampler.prepared_samples]
+    for samples in np.array(results), np.array(results2):
+        near_border = np.logical_or(samples < 0.1, samples > 0.9).mean()
+        assert 0.185 < near_border < 0.215, near_border
+
+
 if __name__ == '__main__':
     #test_stepsampler_cubemh(plot=True)
     #test_stepsampler_regionmh(plot=False)

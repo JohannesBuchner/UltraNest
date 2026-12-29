@@ -1045,6 +1045,13 @@ class StepSampler:
             del i
 
         while True:
+            if len(self.history) > self.nsteps and self.history[-1] is not self.history[0]:
+                # enough steps, the last of which stayed at the current point,
+                # because the proposal was outside
+                u, L = self.history[-1]
+                p = transform(u.reshape((1, -1)))[0]
+                self.finalize_chain(region=region, Lmin=Lmin, Ls=Ls)
+                return u, p, L, 0
             unew = self.move(ui, region, ndraw=ndraw, plot=plot)
             # print("proposed: %s -> %s" % (ui, unew))
             if plot:
@@ -1101,6 +1108,19 @@ class StepSampler:
 class MHSampler(StepSampler):
     """Gaussian Random Walk."""
 
+    def adjust_outside_region(self):
+        """Stay at the current point, given that the proposal landed outside.
+
+        Drawing until a proposal is inside would not maintain detailed balance:
+        it favours leaving the vicinity of the border.
+        """
+        self.adjust_accept(False, unew=None, pnew=None, Lnew=None, nc=0)
+        if len(self.history) > self.nsteps and self.history[-1] is self.history[0]:
+            # stuck: did not move within nsteps. The scale is probably very wrong
+            self.scale /= self.nudge**10
+            self.next_scale = self.scale
+            assert self.scale > 0
+
     def move(self, ui, region, ndraw=1, plot=False):
         """Move in u-space with a Gaussian proposal.
 
@@ -1111,7 +1131,7 @@ class MHSampler(StepSampler):
         region: object
             ignored
         ndraw: int
-            number of points to draw.
+            ignored, because a Metropolis step can only consider one proposal.
         plot: bool
             ignored
 
@@ -1122,7 +1142,7 @@ class MHSampler(StepSampler):
         """
         # propose in that direction
         direction = self.generate_direction(ui, region, scale=self.scale)
-        jitter = direction * np.random.normal(0, 1, size=(min(10, ndraw), 1))
+        jitter = direction * np.random.normal(0, 1, size=(1, 1))
         unew = ui.reshape((1, -1)) + jitter
         return unew
 
