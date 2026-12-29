@@ -1,7 +1,7 @@
 import numpy as np
 import os
 import matplotlib.pyplot as plt
-from ultranest.mlfriends import ScalingLayer, AffineLayer, MLFriends
+from ultranest.mlfriends import LocalAffineLayer, ScalingLayer, AffineLayer, MLFriends
 from ultranest.mlfriends import RobustEllipsoidRegion, SimpleRegion, WrappingEllipsoid
 from numpy.testing import assert_allclose
 
@@ -190,6 +190,23 @@ def test_ellipsoids():
         assert inside.shape == (len(tpoints),), (inside.shape, tpoints.shape)
         assert inside.all()
     
+
+def test_local_layer_ignores_cluster_separation():
+    np.random.seed(1)
+    points = 0.5 + np.random.uniform(-3**0.5, 3**0.5, size=(400, 2)) * [0.002, 0.02]
+    points[::2,0] += 0.1
+    points[1::2,0] -= 0.1
+    region = None
+    layer = LocalAffineLayer()
+    layer.optimize(points, points)
+    for _ in range(5):
+        region = MLFriends(points, layer)
+        maxradiussq, _ = region.compute_enlargement(nbootstraps=30)
+        layer = layer.create_new(points, maxradiussq)
+    assert layer.nclusters == 2
+    stdev = (np.diag(layer.cov) / (2 + 2))**0.5
+    assert np.allclose(stdev, [0.002, 0.02], rtol=0.2), stdev
+
 
 if __name__ == '__main__':
     #test_region_sampling_scaling(plot=True)

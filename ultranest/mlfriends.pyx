@@ -845,7 +845,7 @@ class LocalAffineLayer(AffineLayer):
         tpoints = self.transform(upoints)
         nclusters, clusteridxs, overlapped_uwpoints = update_clusters(uwpoints, tpoints, maxradiussq, self.clusterids)
         s = self.__class__(nclusters=nclusters, wrapped_dims=self.wrapped_dims, clusterids=clusteridxs)
-        local_overlapped_uwpoints = subtract_nearby(uwpoints, maxradiussq)
+        local_overlapped_uwpoints = subtract_nearby(overlapped_uwpoints, maxradiussq)
         s.optimize(upoints, local_overlapped_uwpoints, minvol=minvol)
         return s
 
