@@ -258,6 +258,21 @@ def test_robust_ellipsoid_estimate_volume():
     assert np.log(4 * np.pi / 3 * 0.3**3) < logvol < np.log(4 * np.pi / 3 * 0.45**3), logvol
 
 
+def test_compute_maxradiussq_double_precision():
+    rng_pts = np.random.RandomState(1)
+    points = rng_pts.uniform(0.2, 0.8, size=(50, 2))
+    transformLayer = ScalingLayer()
+    transformLayer.optimize(points, points)
+    region = MLFriends(points, transformLayer)
+    maxd, _ = region.compute_enlargement(nbootstraps=1, rng=np.random.RandomState(0))
+    idx = np.random.RandomState(0).randint(len(points), size=len(points))
+    selected = np.zeros(len(points), dtype=bool)
+    selected[idx] = True
+    diff = region.unormed[selected, None, :] - region.unormed[None, ~selected, :]
+    expected_maxd = (diff**2).sum(axis=2).min(axis=0).max()
+    assert np.isclose(maxd, expected_maxd, rtol=1e-12, atol=0), (maxd, expected_maxd)
+
+
 if __name__ == '__main__':
     #test_region_sampling_scaling(plot=True)
     #test_region_sampling_affine(plot=True)

@@ -185,7 +185,7 @@ def find_nearby(
 
 @cython.boundscheck(False)
 @cython.wraparound(False)
-cdef float compute_maxradiussq(np.ndarray[np.float_t, ndim=2] apts, np.ndarray[np.float_t, ndim=2] bpts):
+cdef double compute_maxradiussq(np.ndarray[np.float_t, ndim=2] apts, np.ndarray[np.float_t, ndim=2] bpts):
     """Measure the euclidean distance to the nearest point in `apts`, for each point `b` in `bpts`.
 
     Parameters
